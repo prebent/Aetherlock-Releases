@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crimson Frenzy · Aetherlock</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:32px 20px 60px;max-width:960px;background:radial-gradient(ellipse at top left,#351d28,transparent 65%),#121116;color:#f4eee7;font:16px/1.5 system-ui}h1,h2{font:normal 2rem Georgia,serif;margin:12px 0}h1{font-size:clamp(42px,8vw,78px);letter-spacing:-.04em}small,strong,summary{color:#eec28b}small{font-size:12px;letter-spacing:.14em;text-transform:uppercase}p{color:#d5c9cb;max-width:65ch}section{padding:20px;border:1px solid #53414a;background:#1b181df5}main{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;margin-top:22px}header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;position:sticky;top:0;background:#17141a;padding:12px;border-bottom:1px solid #916a50}output{margin-right:auto;font-size:18px;color:#ffdbaf;font-weight:bold}button{background:#31242c;color:inherit;border:1px solid #80545e;padding:9px 12px;font:inherit;cursor:pointer;border-radius:4px}button:hover,button[aria-pressed=true]{background:#812e43;border-color:#fbac9d}summary,label{cursor:pointer}details{padding:12px 0;border-bottom:1px solid #48373e}label{display:flex;align-items:baseline;gap:8px;padding:7px 0}input{accent-color:#c7556f;min-width:17px;height:17px;margin:0}label span{display:block;color:#c2b6b9;font-size:14px}#gear label{padding:4px 0}#bonus{color:#f2d8ad}#gear{margin-bottom:16px}h2:first-child{margin-top:0}@media(max-width:710px){main{display:block}section{padding:15px;margin-bottom:12px}header{gap:5px}button{font-size:14px;padding:7px}body{padding:22px 12px}output{font-size:16px}}
+</style>
+<small>Aetherlock &nbsp; / &nbsp; Witch Hunter &nbsp; / &nbsp; Preview</small>
+<h1>Crimson Frenzy</h1>
+<p>Plan a dual-saber Duelist. Choose an upgrade to learn its prerequisites or clear it to refund dependent skills. This offline preview never edits your save.</p>
+<header><output id="cost" aria-live="polite"></output><button id="start">Starter</button><button id="sustain">Sustain</button><button id="full">Full path</button></header>
+<main><section><h2>Skill path</h2>
+<p id="route"></p>
+<div id="board"></div>
+<h2>Legendary nodes</h2><div id="legends"></div></section>
+<section><h2>Sanguine Covenant</h2>
+<p>Choose any six pieces for the full set. Leave out Chapel Treads for Scarlet Pursuit.</p>
+<div id="gear"></div><strong id="count"></strong><p id="bonus" aria-live="polite"></p>
+<h2>Combat rhythm</h2><p>Hold Blood Flurry to alternate blades. Keep landing direct hits within two seconds of each other. Rush through a group, then use Hemorrhage before the wounds expire.</p>
+<p>Save Bloodlust for a safe opening. Spend full Glory on Reaper’s Waltz. Combat recovery, including overheal, is capped at 12% of maximum Life per second.</p>
+<small>Preview values may change</small></section></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const lanes=[
+  [
+    "Blood Flurry",
+    "Edge",
+    "Unlock alternating strikes and 1% saber steal",
+    [
+      "2% saber haste",
+      "3% Flurry damage",
+      "0.25% saber steal",
+      "5% stronger wounds",
+      "2% faster Flurry ramp per hit",
+      "Flurry adds 1 Resolve",
+      "Flurry finishers deal 40% more every third hit"
+    ]
+  ],
+  [
+    "Crimson Rush",
+    "Stride",
+    "Dash through enemies and recover life",
+    [
+      "5% Rush damage",
+      "4% Rush reach",
+      "5% Rush recovery",
+      "5% Rush damage",
+      "10% Rush cooldown reduction",
+      "Rush costs 3 less Resolve",
+      "Rush grants 20% movement for 2s"
+    ]
+  ],
+  [
+    "Hemorrhage",
+    "Vein",
+    "Consume your wounds on nearby foes for damage and healing",
+    [
+      "5% wound damage",
+      "5% detonation damage",
+      "5% detonation healing",
+      "5% wound damage",
+      "10% Hemorrhage cooldown reduction",
+      "Hemorrhage costs 4 less Resolve",
+      "Store a fifth wound on each foe"
+    ]
+  ],
+  [
+    "Bloodlust",
+    "Pulse",
+    "Gain haste and steal at the cost of armor",
+    [
+      "3% Bloodlust haste",
+      "3% Bloodlust damage",
+      "5% Bloodlust duration",
+      "0.5% Bloodlust steal",
+      "10% Bloodlust cooldown reduction",
+      "Bloodlust costs 5 less Resolve",
+      "Bloodlust armor loss falls to 15%"
+    ]
+  ],
+  [
+    "Reaper’s Waltz",
+    "Requiem",
+    "Spend full Glory for a rapid series of strikes",
+    [
+      "4% Waltz damage",
+      "5% Waltz reach",
+      "4% Waltz damage",
+      "1 extra Glory per direct strike",
+      "10% faster Waltz",
+      "1 more Waltz strike",
+      "2 more Waltz strikes"
+    ]
+  ]
+];
+const legendary=[
+  [
+    "Crimson Frenzy",
+    "Each stack grants 4% haste and 0.3% steal"
+  ],
+  [
+    "Blood Is Power",
+    "Overheal creates a 4s barrier up to 20% of maximum life"
+  ],
+  [
+    "Hunger Eternal",
+    "Below 40% Life gain 25% damage and 35% healing. Potion penalty pending."
+  ]
+];
+const pieces=['Covenant Circlet','Mantle of Thorns','Sanguine Coat','Vowkeeper','Dusk Tassets','Oathbound Cuffs','Chapel Treads','Scarlet Pursuit · non-set boots'];
+const parent=[...Array.from({length:40},(_,i)=>i===32?24:i-1),7,23,31];
+const nodes=[],groups=[],gear=[];
+function option(container,name,desc){
+ const row=document.createElement('label'),box=document.createElement('input'),copy=document.createElement('div');
+ box.type='checkbox';copy.textContent=name;
+ if(desc){const sub=document.createElement('span');sub.textContent=desc;copy.append(sub)}
+ row.append(box,copy);container.append(row);return box;
+}
+function take(i){for(;i>=0;i=parent[i])nodes[i].checked=true}
+function render(){
+ for(let i=1;i<nodes.length;i++)if(!nodes[parent[i]].checked)nodes[i].checked=false;
+ el('cost').textContent=(nodes.filter(n=>n.checked).length-1)+' / 42 points';
+ el('route').textContent=nodes[32].checked?'Reaper’s Waltz unlocked. Spend full Glory to cast.':'Shortest route to Reaper’s Waltz · 25 points from Blood Flurry.';
+ groups.forEach((summary,i)=>summary.textContent=lanes[i][0]+' · '+nodes.slice(i*8,i*8+8).filter(n=>n.checked).length+'/8');
+}
+lanes.forEach(([title,nick,unlock,upgrades],i)=>{
+ const block=document.createElement('details'),summary=document.createElement('summary');
+ block.open=i===0;groups.push(summary);block.append(summary);el('board').append(block);
+ nodes.push(option(block,title+(i===0?' · free':''),unlock));
+ upgrades.forEach((text,j)=>nodes.push(option(block,nick+' '+(j+1),text)));
+});
+legendary.forEach(([name,text])=>nodes.push(option(el('legends'),name,text)));
+nodes[0].disabled=true;
+nodes.forEach((box,i)=>box.onchange=()=>{if(box.checked)take(i);render()});
+function preset(ids){nodes.forEach(n=>n.checked=false);ids.forEach(take);render()}
+el('start').onclick=()=>preset([0]);el('sustain').onclick=()=>preset([32,40,41]);el('full').onclick=()=>preset([39,40,41,42]);
+function setBonus(){
+ const count=gear.slice(0,7).filter(n=>n.checked).length;
+ el('count').textContent=count+' / 7 set pieces';
+ const effects=[count>=2?'+2% life steal.':'Equip two pieces to start.'];
+ if(count>=4)effects.push('+3% haste and 1.5% damage reduction per stack.');
+ if(count>=6)effects.push('At ten stacks, gain 35% direct damage, 2% life steal and healing from bleeds.');
+ if(gear[7].checked)effects.push('Scarlet Pursuit grants 18% movement speed for three seconds after effective healing.');
+ el('bonus').textContent=effects.join(' ');
+}
+pieces.forEach((name,i)=>{
+ const box=option(el('gear'),name);gear.push(box);box.checked=i!==6;
+ box.onchange=()=>{if(i>=6&&box.checked)gear[13-i].checked=false;setBonus()};
+});
+preset([32,40,41]);setBonus();
+</script></html>
